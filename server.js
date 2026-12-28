@@ -1,4 +1,3 @@
-```javascript
 const express = require("express");
 const path = require("path");
 
@@ -182,4 +181,3 @@ app.get("*", (_req, res) => {
 app.listen(PORT, () => {
   console.log(`Topic Artist Finder running on port ${PORT}`);
 });
-```
