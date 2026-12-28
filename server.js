@@ -221,7 +221,7 @@ app.get("/api/search", async (req, res) => {
   }
 });
 
-// Serve website from the root directory
+```javascript
 app.get("*", (_req, res) => {
   res.sendFile(path.join(__dirname, "index.html"));
 });
@@ -229,3 +229,4 @@ app.get("*", (_req, res) => {
 app.listen(PORT, () => {
   console.log(`Topic Artist Finder running on port ${PORT}`);
 });
+```
