@@ -226,8 +226,6 @@ app.get("*", (_req, res) => {
   res.sendFile(path.join(__dirname, "index.html"));
 });
 
-// Start server
 app.listen(PORT, () => {
   console.log(`Topic Artist Finder running on port ${PORT}`);
 });
-```
