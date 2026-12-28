@@ -24,6 +24,8 @@
 </select></div>
 <div class="field"><label for="minSubs">Minimum subscribers</label><input id="minSubs" type="number" min="0" value="0"></div>
 <div class="field"><label for="maxSubs">Maximum subscribers</label><input id="maxSubs" type="number" min="0" placeholder="No limit"></div>
+<div class="field"><label for="lastUploadDays">Last song upload</label><select id="lastUploadDays">
+<option value="all">Any time</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 3 months</option><option value="180">Last 6 months</option><option value="365">Last year</option></select></div>
 </div>
 <div class="actions"><button id="searchBtn">Search Topic Channels</button><button class="secondary" id="exportBtn" disabled>Export CSV</button><button class="secondary" id="clearBtn">Clear results</button></div>
 <div class="status" id="status">Choose filters and search. No artist name or keyword is required.</div>
@@ -46,7 +48,7 @@ function render(){
  $("results").innerHTML=rows.map(x=>`<article class="item">
  <img class="thumb" src="${esc(x.thumbnail)}" alt="" onerror="this.style.visibility='hidden'">
  <div><h3>${esc(x.artist)}</h3><div class="meta">${esc(x.channelTitle)} · ${esc(x.countryLabel||"Not specified")}</div>
- <span class="pill">Subscribers: ${fmt(x.subscribers)}</span><span class="pill">Views: ${fmt(x.views)}</span><span class="pill warn">OAC: Unverified</span>
+ <span class="pill">Subscribers: ${fmt(x.subscribers)}</span><span class="pill">Views: ${fmt(x.views)}</span><span class="pill">Last upload: ${x.latestUploadDate ? new Date(x.latestUploadDate).toLocaleDateString() : "Unknown"}</span><span class="pill warn">OAC: Unverified</span>
  <div class="links"><a href="${esc(x.topicChannelUrl)}" target="_blank" rel="noopener">Open Topic channel</a><a href="${esc(x.youtubeSearchUrl)}" target="_blank" rel="noopener">Search artist on YouTube</a></div></div></article>`).join("");
 }
 async function search(){
@@ -55,14 +57,14 @@ async function search(){
  $("searchBtn").disabled=true;$("status").textContent="Searching YouTube for Topic channels… this may take a moment.";
  $("results").innerHTML='<div class="empty">Searching…</div>';
  try{
-  const p=new URLSearchParams({country:$("country").value,genre:$("genre").value,minSubs:String(min),maxSubs:maxRaw,maxResults:"50"});
+  const p=new URLSearchParams({country:$("country").value,genre:$("genre").value,minSubs:String(min),maxSubs:maxRaw,lastUploadDays:$("lastUploadDays").value,maxResults:"50"});
   const r=await fetch("/api/search?"+p);const data=await r.json();if(!r.ok)throw new Error(data.error||"Search failed");
   rows=data.results||[];render();$("status").textContent=(data.note||"Search complete.")+(data.searchedQueries?.length?" Queries: "+data.searchedQueries.join("; "):"");
  }catch(e){rows=[];render();$("status").textContent="Error: "+e.message;}
  finally{$("searchBtn").disabled=false;}
 }
 function csv(){
- const cols=["artist","channelTitle","countryLabel","subscribers","views","videoCount","oacStatus","topicChannelUrl"];
+ const cols=["artist","channelTitle","countryLabel","subscribers","views","videoCount","latestUploadDate","oacStatus","topicChannelUrl"];
  const quote=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
  const content=[cols.join(","),...rows.map(x=>cols.map(k=>quote(x[k])).join(","))].join("\r\n");
  const blob=new Blob(["\ufeff"+content],{type:"text/csv;charset=utf-8"});

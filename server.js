@@ -47,6 +47,31 @@ async function yt(endpoint, params) {
   return data;
 }
 
+async function getLatestUpload(uploadsPlaylist) {
+  if (!uploadsPlaylist) return null;
+  const data = await yt("playlistItems", {
+    part: "snippet",
+    playlistId: uploadsPlaylist,
+    maxResults: 1
+  });
+  const item = data.items?.[0];
+  return item?.snippet?.publishedAt || null;
+}
+
+async function mapWithLimit(items, limit, fn) {
+  const output = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (true) {
+      const index = next++;
+      if (index >= items.length) return;
+      output[index] = await fn(items[index], index);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return output;
+}
+
 app.get("/api/status", (_req, res) => {
   res.json({ configured: Boolean(API_KEY), app: "Topic Artist Finder" });
 });
@@ -62,6 +87,7 @@ app.get("/api/search", async (req, res) => {
   const maxSubs = req.query.maxSubs === "" || req.query.maxSubs === undefined
     ? Infinity : Math.max(0, Number(req.query.maxSubs));
   const perQuery = Math.min(50, Math.max(5, Number(req.query.maxResults || 25)));
+  const lastUploadDays = String(req.query.lastUploadDays || "all");
   const queryTerms = GENRES[genre] || GENRES["All genres"];
 
   try {
@@ -125,18 +151,42 @@ app.get("/api/search", async (req, res) => {
           videoCount: Number(ch.statistics?.videoCount || 0),
           topicChannelUrl: `https://www.youtube.com/channel/${ch.id}`,
           youtubeSearchUrl: `https://www.youtube.com/results?search_query=${encodeURIComponent(title)}`,
+          uploadsPlaylist: ch.contentDetails?.relatedPlaylists?.uploads || "",
           oacStatus: "Unverified",
           verificationNote: "YouTube Data API does not expose a definitive Official Artist Channel status. Verify manually."
         });
       }
     }
 
-    results.sort((a, b) => (b.subscribers || 0) - (a.subscribers || 0));
+    // Fetch the newest item from each channel uploads playlist, with limited concurrency.
+    const withLatest = await mapWithLimit(results, 5, async (channel) => {
+      try {
+        const latestUploadDate = await getLatestUpload(channel.uploadsPlaylist);
+        return { ...channel, latestUploadDate };
+      } catch (_error) {
+        return { ...channel, latestUploadDate: null };
+      }
+    });
+
+    const now = Date.now();
+    const filtered = withLatest.filter(channel => {
+      if (lastUploadDays === "all") return true;
+      if (!channel.latestUploadDate) return false;
+      const ageDays = (now - new Date(channel.latestUploadDate).getTime()) / 86400000;
+      return ageDays >= 0 && ageDays <= Number(lastUploadDays);
+    });
+
+    filtered.sort((a, b) => {
+      const aDate = a.latestUploadDate ? new Date(a.latestUploadDate).getTime() : 0;
+      const bDate = b.latestUploadDate ? new Date(b.latestUploadDate).getTime() : 0;
+      return bDate - aDate;
+    });
+
     res.json({
-      results,
-      total: results.length,
+      results: filtered,
+      total: filtered.length,
       searchedQueries: queryNotes,
-      note: "Results are Topic-channel candidates found by YouTube search, not a complete global directory. Channels with no published country remain visible in Worldwide mode. OAC status is Unverified and needs manual checking."
+      note: "Last upload date is the newest public item found in each channel's uploads playlist; it may not always be a song. Channels with no readable upload date are omitted when a date filter is active. Search results are candidates, not a complete global directory. OAC status is Unverified and needs manual checking."
     });
   } catch (error) {
     res.status(error.status || 500).json({ error: error.message });
