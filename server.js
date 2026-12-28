@@ -49,11 +49,9 @@ async function yt(endpoint, params) {
   const data = await response.json();
 
   if (!response.ok) {
-    const message =
-      data?.error?.message ||
-      `YouTube API error (${response.status})`;
-
-    const err = new Error(message);
+    const err = new Error(
+      data?.error?.message || `YouTube API error (${response.status})`
+    );
     err.status = response.status;
     throw err;
   }
@@ -71,7 +69,7 @@ app.get("/api/status", (_req, res) => {
 app.get("/api/search", async (req, res) => {
   if (!API_KEY) {
     return res.status(503).json({
-      error: "YouTube API key is not configured on the server. Add YOUTUBE_API_KEY in your hosting environment variables."
+      error: "YouTube API key is not configured on the server."
     });
   }
 
@@ -86,23 +84,16 @@ app.get("/api/search", async (req, res) => {
 
   const minSubs = Number(req.query.minSubs || 0);
 
-  const maxSubs =
-    req.query.maxSubs === ""
-      ? Infinity
-      : Number(req.query.maxSubs || Infinity);
-
   if (!q) {
     return res.status(400).json({
-      error: "Enter an artist name, keyword, or music style to search."
+      error: "Enter an artist name or keyword."
     });
   }
 
   try {
-    const genreTerm = GENRE_TERMS[genre] || "";
-
     const searchQuery = [
       q,
-      genreTerm,
+      GENRE_TERMS[genre] || "",
       "- Topic"
     ].filter(Boolean).join(" ");
 
@@ -122,7 +113,7 @@ app.get("/api/search", async (req, res) => {
       return res.json({
         results: [],
         total: 0,
-        note: "No matching channels returned. Try a broader keyword."
+        note: "No matching channels found."
       });
     }
 
@@ -134,84 +125,47 @@ app.get("/api/search", async (req, res) => {
     const results = (details.items || [])
       .map(ch => {
         const title = ch.snippet?.title || "";
-
-        const isTopic = /-\s*topic\s*$/i.test(title);
-
-        const subs = ch.statistics?.hiddenSubscriberCount
-          ? null
-          : Number(ch.statistics?.subscriberCount || 0);
-
-        const uploads =
-          ch.contentDetails?.relatedPlaylists?.uploads || "";
-
         const channelId = ch.id;
 
         return {
           channelId,
-
-          artist: title
-            .replace(/\s*-\s*Topic\s*$/i, "")
-            .trim(),
-
+          artist: title.replace(/\s*-\s*Topic\s*$/i, "").trim(),
           channelTitle: title,
-
           country: ch.snippet?.country || "",
-
           description: ch.snippet?.description || "",
-
           thumbnail:
             ch.snippet?.thumbnails?.medium?.url ||
-            ch.snippet?.thumbnails?.default?.url ||
-            "",
-
-          subscribers: subs,
-
-          subscribersHidden:
-            Boolean(ch.statistics?.hiddenSubscriberCount),
-
+            ch.snippet?.thumbnails?.default?.url || "",
+          subscribers: ch.statistics?.hiddenSubscriberCount
+            ? null
+            : Number(ch.statistics?.subscriberCount || 0),
           views: Number(ch.statistics?.viewCount || 0),
-
           videoCount: Number(ch.statistics?.videoCount || 0),
-
-          uploadsPlaylist: uploads,
-
+          uploadsPlaylist:
+            ch.contentDetails?.relatedPlaylists?.uploads || "",
           topicChannelUrl:
             `https://www.youtube.com/channel/${channelId}`,
-
           youtubeSearchUrl:
             `https://www.youtube.com/results?search_query=${encodeURIComponent(title)}`,
-
-          isTopic,
-
-          oacStatus: "Unverified",
-
-          verificationNote:
-            "YouTube Data API does not expose a definitive OAC yes/no field. Check the artist's other channel manually."
+          isTopic: /-\s*topic\s*$/i.test(title),
+          oacStatus: "Unverified"
         };
       })
       .filter(x => x.isTopic)
-
       .filter(x =>
         country === "ALL" ||
         !x.country ||
         x.country === country
       )
-
       .filter(x =>
         x.subscribers === null ||
-        (
-          x.subscribers >= minSubs &&
-          x.subscribers <= maxSubs
-        )
+        x.subscribers >= minSubs
       );
 
     res.json({
       results,
       total: results.length,
-      returnedChannels: ids.length,
-
-      note:
-        "Only channel results whose title ends in '- Topic' are shown. Country may be blank because YouTube does not publish it for every Topic channel. OAC status is Unverified until manually checked."
+      note: "OAC status requires manual verification."
     });
 
   } catch (error) {
@@ -221,7 +175,6 @@ app.get("/api/search", async (req, res) => {
   }
 });
 
-```javascript
 app.get("*", (_req, res) => {
   res.sendFile(path.join(__dirname, "index.html"));
 });
