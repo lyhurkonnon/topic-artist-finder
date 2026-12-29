@@ -135,7 +135,7 @@ app.get("/api/search", async (req, res) => {
         const channelCountry = String(ch.snippet?.country || "").toUpperCase();
 
         // If YouTube has not published a channel country, retain it and label it unknown.
-        if (country !== "ALL" && channelCountry && channelCountry !== country) continue;
+        if (country !== "ALL" && channelCountry !== country) continue;
         if (subscribers !== null && (subscribers < minSubs || subscribers > maxSubs)) continue;
 
         results.push({
